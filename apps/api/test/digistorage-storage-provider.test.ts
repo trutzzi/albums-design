@@ -146,6 +146,25 @@ describe("DigiStorageProvider over a real WebDAV server", () => {
     assert.equal((await provider.head(key))?.size, 2);
   });
 
+  it("recovers when the server answers 404 for a folder it has not finished creating", async () => {
+    let refused = 0;
+    server.beforeRequest((context, next) => {
+      // Like DigiStorage while 35 uploads race to create a new shoot's folder: the PUT is
+      // refused with 404 even though this process believes the folder exists.
+      if (context.request.method === "PUT" && context.request.url?.includes("/new-shoot/") && refused === 0) {
+        refused++;
+        context.response.statusCode = 404;
+        context.response.end();
+        return;
+      }
+      next();
+    });
+    const key = "studios/s5/projects/new-shoot/derivatives/1.thumb.jpg";
+    await provider.upload(key, Buffer.from("thumb"), { contentType: "image/jpeg" });
+    assert.equal(refused, 1);
+    assert.equal((await provider.head(key))?.size, 5);
+  });
+
   it("gets an upload through when the server hangs up on the first try", async () => {
     let dropped = 0;
     server.beforeRequest((context, next) => {

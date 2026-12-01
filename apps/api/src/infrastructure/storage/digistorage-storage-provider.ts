@@ -82,9 +82,12 @@ export class DigiStorageProvider implements StorageProvider {
     try {
       await put();
     } catch (error) {
-      // 409 means the parent folder is gone — another process (the worker's
-      // purge, a project delete) removed it after this one cached it as existing.
-      if (!hasStatus(error, 409)) throw error;
+      // The parent folder is not there (any more): another process (the worker's purge, a
+      // project delete) removed it after this one cached it as existing, or, for a new shoot,
+      // it is still being created by the many uploads racing to make it. WebDAV says 409 for
+      // that; DigiStorage also says 404, which on 1 Dec left a whole new shoot without
+      // display copies. Either way: forget the folder, make it again, try once more.
+      if (!hasStatus(error, 409) && !hasStatus(error, 404)) throw error;
       this.knownDirectories.delete(directory);
       await this.ensureDirectory(directory);
       await put();
